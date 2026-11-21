@@ -5,3 +5,7 @@ google-genai
 python-dotenv
 pytest
 httpx
+
+
+python-multipart
+Pillow

@@ -1,9 +1,16 @@
 package com.example.plantify
 
 import android.os.Bundle
+import android.net.Uri
+import android.graphics.BitmapFactory
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.plantify.ui.theme.PlantifyTheme
@@ -43,6 +51,12 @@ import java.util.Date
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
+import okhttp3.MediaType
+import okhttp3.RequestBody
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 private enum class PlantifyTab(val title: String) {
     DIAGNOSTICS("Diagnostics"),
@@ -107,6 +121,40 @@ fun PlantDiagnosisScreen() {
     var symptomsText by remember { mutableStateOf("") }
     var resultText by remember { mutableStateOf("The result will appear here after the diagnostics...") }
     var isLoading by remember { mutableStateOf(false) }
+    var selectedImagePath by remember { mutableStateOf<String?>(null) }
+    var photoLoading by remember { mutableStateOf(false) }
+    var photoResult by remember { mutableStateOf("") }
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                if (mime !in setOf("image/jpeg", "image/png", "image/webp")) {
+                    selectedImagePath = null
+                    photoResult = "Only JPEG, PNG, and WEBP photos are supported."
+                    return@rememberLauncherForActivityResult
+                }
+                val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+                val folder = File(context.filesDir, "diagnosis_photos").apply { mkdirs() }
+                val localFile = File(folder, "${UUID.randomUUID()}.$ext")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(localFile).use { output -> input.copyTo(output) }
+                } ?: error("Could not open the selected photo.")
+                if (localFile.length() > 5L * 1024 * 1024) {
+                    localFile.delete()
+                    selectedImagePath = null
+                    photoResult = "Photo must be 5 MB or smaller."
+                } else {
+                    selectedImagePath = localFile.absolutePath
+                    photoResult = "Photo selected."
+                }
+            } catch (e: Exception) {
+                selectedImagePath = null
+                photoResult = e.message ?: "Could not load the photo."
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -197,6 +245,54 @@ fun PlantDiagnosisScreen() {
             style = MaterialTheme.typography.bodySmall
         )
         HorizontalDivider()
+
+        HorizontalDivider()
+        Text("Photo diagnosis", style = MaterialTheme.typography.titleMedium)
+        Text("Select a clear photo of the plant or affected leaves. Plant name is optional.", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(
+            onClick = { photoPicker.launch("image/*") },
+            enabled = !isLoading && !photoLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (selectedImagePath == null) "Choose photo" else "Choose another photo") }
+        selectedImagePath?.let { path ->
+            val bitmap = remember(path) { BitmapFactory.decodeFile(path) }
+            bitmap?.let {
+                Image(it.asImageBitmap(), "Selected plant photo", modifier = Modifier.fillMaxWidth().height(220.dp))
+            }
+        }
+        Button(
+            onClick = {
+                val path = selectedImagePath
+                if (path == null || !File(path).exists()) {
+                    photoResult = "Choose a photo first."
+                } else {
+                    try {
+                        val saved = historyRepository.savePendingImageRequest(plantNameText, path)
+                        photoLoading = true
+                        photoResult = "Sending photo for analysis..."
+                        sendSavedDiagnosis(context, historyRepository, saved.id) { updated, message ->
+                            photoLoading = false
+                            photoResult = if (updated?.status == DiagnosisStatus.READY) {
+                                formatDiagnosisResult(PlantDiagnosisResponse(
+                                    status = "success",
+                                    category = updated.category,
+                                    severity = updated.severity,
+                                    recommendations = updated.recommendations,
+                                    needs_better_image = updated.needsBetterImage
+                                )) + "\n\nSaved to history."
+                            } else "$message\n\nYou can retry this photo request from History."
+                        }
+                    } catch (e: Exception) {
+                        photoResult = e.message ?: "Could not save photo request."
+                    }
+                }
+            },
+            enabled = selectedImagePath != null && !isLoading && !photoLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (photoLoading) "Analyzing..." else "Analyze photo") }
+        if (photoResult.isNotBlank()) Text(photoResult, style = MaterialTheme.typography.bodyMedium)
+
+        HorizontalDivider()
         Text(text = resultText, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -228,57 +324,77 @@ private fun sendSavedDiagnosis(
     )
 
     try {
-        PlantApiService.create().diagnosePlant(request)
-            .enqueue(object : Callback<PlantDiagnosisResponse> {
-                override fun onResponse(
-                    call: Call<PlantDiagnosisResponse>,
-                    response: Response<PlantDiagnosisResponse>
-                ) {
-                    val data = response.body()
-                    val completeSuccess = response.isSuccessful &&
-                            data != null &&
-                            data.status.equals("success", ignoreCase = true) &&
-                            data.category.isNotBlank() &&
-                            data.severity.isNotBlank() &&
-                            data.recommendations.isNotEmpty() &&
-                            data.recommendations.all { it.isNotBlank() }
+        val api = PlantApiService.create()
+        val imagePath = sendingItem.imageFilePath
+        val call: Call<PlantDiagnosisResponse> = if (!imagePath.isNullOrBlank()) {
+            val imageFile = File(imagePath)
+            if (!imageFile.exists()) {
+                repository.markError(itemId, "The saved photo is no longer available on this device. Choose a new photo.")
+                onFinished(repository.getById(itemId), "The saved photo is missing. You cannot retry this image request.")
+                return
+            }
+            val mime = when (imageFile.extension.lowercase()) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                else -> "image/jpeg"
+            }
+            val imagePart = MultipartBody.Part.createFormData(
+                "image", imageFile.name, imageFile.asRequestBody(mime.toMediaTypeOrNull())
+            )
+            api.diagnosePlantImage(imagePart, sendingItem.plantName.toRequestBody("text/plain".toMediaTypeOrNull()))
+        } else {
+            api.diagnosePlant(request)
+        }
+        call.enqueue(object : Callback<PlantDiagnosisResponse> {
+            override fun onResponse(
+                call: Call<PlantDiagnosisResponse>,
+                response: Response<PlantDiagnosisResponse>
+            ) {
+                val data = response.body()
+                val completeSuccess = response.isSuccessful &&
+                        data != null &&
+                        data.status.equals("success", ignoreCase = true) &&
+                        data.category.isNotBlank() &&
+                        data.severity.isNotBlank() &&
+                        data.recommendations.isNotEmpty() &&
+                        data.recommendations.all { it.isNotBlank() }
 
-                    try {
-                        if (completeSuccess && data != null) {
-                            val ready = repository.markReady(itemId, data)
-                            onFinished(ready, "Diagnosis completed.")
-                        } else {
-                            val errorMessage = when {
-                                !response.isSuccessful -> when (response.code()) {
-                                    400 -> "The entered data is invalid. Edit the request or try again."
-                                    422 -> "Check the plant name and symptom description."
-                                    502 -> "The AI service returned an invalid response. You can retry."
-                                    503 -> "The AI service is temporarily unavailable. You can retry later."
-                                    else -> "Server error: ${response.code()}. You can retry."
-                                }
-                                else -> "The server returned an incomplete diagnosis. You can retry."
+                try {
+                    if (completeSuccess && data != null) {
+                        val ready = repository.markReady(itemId, data)
+                        onFinished(ready, "Diagnosis completed.")
+                    } else {
+                        val errorMessage = when {
+                            !response.isSuccessful -> when (response.code()) {
+                                400 -> "The entered data is invalid. Edit the request or try again."
+                                422 -> "Check the plant name and symptom description."
+                                502 -> "The AI service returned an invalid response. You can retry."
+                                503 -> "The AI service is temporarily unavailable. You can retry later."
+                                else -> "Server error: ${response.code()}. You can retry."
                             }
-                            repository.markError(itemId, errorMessage)
-                            onFinished(repository.getById(itemId), errorMessage)
+                            else -> "The server returned an incomplete diagnosis. You can retry."
                         }
-                    } catch (exception: Exception) {
-                        val message = exception.message ?: "Could not update the saved diagnosis."
-                        try { repository.markError(itemId, message) } catch (_: Exception) { }
-                        onFinished(repository.getById(itemId), message)
+                        repository.markError(itemId, errorMessage)
+                        onFinished(repository.getById(itemId), errorMessage)
                     }
-                }
-
-                override fun onFailure(call: Call<PlantDiagnosisResponse>, t: Throwable) {
-                    val message = "Network error: ${t.localizedMessage ?: "cannot reach the backend"}. You can retry when the connection is available."
-                    try {
-                        repository.markError(itemId, message)
-                    } catch (exception: Exception) {
-                        onFinished(repository.getById(itemId), exception.message ?: message)
-                        return
-                    }
+                } catch (exception: Exception) {
+                    val message = exception.message ?: "Could not update the saved diagnosis."
+                    try { repository.markError(itemId, message) } catch (_: Exception) { }
                     onFinished(repository.getById(itemId), message)
                 }
-            })
+            }
+
+            override fun onFailure(call: Call<PlantDiagnosisResponse>, t: Throwable) {
+                val message = "Network error: ${t.localizedMessage ?: "cannot reach the backend"}. You can retry when the connection is available."
+                try {
+                    repository.markError(itemId, message)
+                } catch (exception: Exception) {
+                    onFinished(repository.getById(itemId), exception.message ?: message)
+                    return
+                }
+                onFinished(repository.getById(itemId), message)
+            }
+        })
     } catch (exception: Exception) {
         val message = exception.message ?: "Could not start the request. You can retry."
         try { repository.markError(itemId, message) } catch (_: Exception) { }
@@ -288,8 +404,10 @@ private fun sendSavedDiagnosis(
 
 private fun formatDiagnosisResult(data: PlantDiagnosisResponse): String {
     val recommendationsText = data.recommendations.joinToString(separator = "\n") { "• $it" }
-    return "Category: ${data.category}\nSeverity: ${data.severity}\n\nRecommendations:\n$recommendationsText"
+    val imageNotice = if (data.needs_better_image) "\n\nA clearer photo is needed for a reliable visual assessment." else ""
+    return "Category: ${data.category}\nSeverity: ${data.severity}$imageNotice\n\nRecommendations:\n$recommendationsText"
 }
+
 
 private fun statusLabel(status: String): String = when (status) {
     DiagnosisStatus.PENDING -> "Pending"
@@ -414,12 +532,21 @@ fun PlantDiagnosisHistoryScreen() {
             HorizontalDivider()
             Text("Plant", style = MaterialTheme.typography.titleSmall)
             Text(item.plantName)
-            Text("Symptoms", style = MaterialTheme.typography.titleSmall)
-            Text(item.symptoms)
+            Text("Input", style = MaterialTheme.typography.titleSmall)
+            Text(if (item.imageFilePath != null) "Photo analysis" else item.symptoms)
+            item.imageFilePath?.let { imagePath ->
+                val imageBitmap = remember(imagePath) { BitmapFactory.decodeFile(imagePath) }
+                if (imageBitmap != null) Image(
+                    bitmap = imageBitmap.asImageBitmap(),
+                    contentDescription = "Saved photo",
+                    modifier = Modifier.fillMaxWidth().height(200.dp)
+                )
+            }
 
             if (item.status == DiagnosisStatus.READY) {
                 Text("Category", style = MaterialTheme.typography.titleSmall)
                 Text(item.category)
+                if (item.needsBetterImage) Text("The AI indicates that a clearer photo is needed.")
                 Text("Severity", style = MaterialTheme.typography.titleSmall)
                 Text(item.severity)
                 Text("Recommendations", style = MaterialTheme.typography.titleSmall)
@@ -477,7 +604,7 @@ fun PlantDiagnosisHistoryScreen() {
                             } else {
                                 Text(item.errorMessage ?: item.symptoms, style = MaterialTheme.typography.bodyMedium)
                             }
-                            Text("Symptoms: ${item.symptoms}", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (item.imageFilePath != null) "Photo-based request" else "Symptoms: ${item.symptoms}", style = MaterialTheme.typography.bodyMedium)
                             Text(formatTimestamp(item.createdAt), style = MaterialTheme.typography.bodySmall)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
