@@ -302,3 +302,41 @@ The backend tests use mock provider implementations and FastAPI dependency overr
 - The Android application requires network access to communicate with the backend.
 
 **Important:** A `.gitignore` rule does not automatically remove a secret that has already been committed. Check Git tracking status before pushing changes to a remote repository.
+
+## Lab 6 — Photo-based Plant Diagnosis (Variant A)
+
+The original text diagnosis remains available. A second input mode lets the user select a plant photo and ask Gemini to analyze visible symptoms.
+
+### New behavior
+- Select a photo from the Android system picker; no camera permission is required.
+- Optional plant name, image preview and local copy stored privately in the app.
+- JPEG, PNG and WEBP supported; maximum upload size is 5 MB.
+- New backend route: `POST /api/v1/diagnose/image` (multipart).
+- The API verifies file size, MIME type, image contents and actual format.
+- The model returns the existing category/severity/three-recommendations structure and a `needs_better_image` flag when visual evidence is insufficient.
+- Photo requests are saved in local history and failed requests can be retried as long as the saved photo remains on the device.
+
+### Backend setup
+Install dependencies (new image endpoint requirements are included):
+
+```bash
+pip install -r requirements.txt
+```
+
+Run:
+
+```bash
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### Verification
+From `plantify-backend`:
+
+```bash
+pytest -q
+```
+
+Automated checks cover the existing text endpoint and photo endpoint validation with a mock provider. A real Gemini image call and Android build must be verified locally with a configured API key and Android SDK. See `docs/testing.md`, `docs/api-contract.md`, and `docs/ai-component.md`.
+
+### Limitations
+The photo diagnosis is an AI estimate, not a definitive plant-health diagnosis. Image quality and missing context can limit results. The backend does not expose an invented confidence score.

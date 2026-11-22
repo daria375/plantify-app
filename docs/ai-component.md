@@ -1,47 +1,25 @@
-# AI Component
+# AI Component — Text and Photo Plant Diagnosis
 
-## Purpose
+## Existing text feature
+The user supplies a plant name and symptoms. Gemini returns JSON with a problem category, severity, and three recommendations.
 
-The AI component generates a text-based assessment of possible plant problems.
+## Lab 6 extension: image diagnosis
+The photo flow accepts JPEG, PNG, or WEBP (maximum 5 MB), plus an optional plant name. The backend verifies image bytes and their format before forwarding the image to Gemini. The response uses the existing diagnosis structure and adds `needs_better_image` (boolean).
 
-## Integration
+If the image is blurry, dark, unrelated, or does not show enough detail, the model is instructed to return `needs_better_image=true`, an “Insufficient visual information” category, severity “Unknown”, and guidance for a better photo. The flag is not a confidence score.
 
-- Provider: Google Gemini.
-- SDK: `google-genai`.
-- Configuration: `GEMINI_API_KEY` from environment configuration.
-- Model identifier in the current code: `gemini-3.5-flash-lite`.
-- Output: JSON with status, category, severity, and recommendations.
+## Separation of responsibilities
+- Mobile: pick an image, persist a local copy, validate size, send multipart request, display results/errors and allow retry through history.
+- API: validate media type, upload size, actual image format and decodability.
+- Service: delegates image diagnosis to the provider.
+- Gemini provider: builds the image+prompt request, validates structured output and maps it to the domain result.
+- UI: formats and displays the result, including the insufficient-image message.
 
-The model identifier and availability must be verified in the actual environment.
-
-## Backend Provider Architecture
-
-The backend uses an AIProvider interface to separate diagnostic logic from the external AI implementation.
-
-Current implementations:
-
-- GeminiProvider — performs real diagnosis using the Google Gemini API.
-- MockProvider — returns a predefined diagnostic result and is used for testing without external API calls.
-
-The DiagnosisService receives an AIProvider implementation through constructor injection.
-
-The provider implementation is selected through FastAPI dependency injection.
-
-The Gemini API key, model identifier, and request timeout are managed centrally in `core/config.py`. Values are loaded from environment variables using `python-dotenv`.
-
-Configuration variables:
-
-- `GEMINI_API_KEY` — API key.
-- `GEMINI_MODEL` — Gemini model identifier.
-- `GEMINI_TIMEOUT_MS` — request timeout in milliseconds.
+## Configuration
+- SDK: `google-genai`
+- Model: `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`)
+- API key: `GEMINI_API_KEY`
+- Timeout: `GEMINI_TIMEOUT_MS`
 
 ## Limitations
-
-- The diagnosis is based on text input.
-- The AI may produce inaccurate recommendations.
-- Prompt instructions do not guarantee semantic input validation.
-- The health endpoint does not independently verify Gemini availability.
-
-## Catalog independence
-
-The personal plant catalog does not use AI. Adding, displaying, and removing catalog entries must work without calling Gemini or the backend.
+AI visual diagnoses are estimates, not professional plant pathology determinations. One photo may not show the root, pests, substrate, watering history or environmental conditions. The user should provide a close, well-lit image and compare advice with observed conditions. The model does not return an arbitrary confidence value.
