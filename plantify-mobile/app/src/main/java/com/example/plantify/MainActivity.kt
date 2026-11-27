@@ -1,5 +1,7 @@
 package com.example.plantify
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.ui.layout.ContentScale
 import android.os.Bundle
 import android.net.Uri
 import android.graphics.BitmapFactory
@@ -120,6 +122,8 @@ fun PlantDiagnosisScreen() {
     var plantNameText by remember { mutableStateOf("") }
     var symptomsText by remember { mutableStateOf("") }
     var resultText by remember { mutableStateOf("The result will appear here after the diagnostics...") }
+    var lastSubmittedPlantName by remember { mutableStateOf("") }
+    var lastSubmittedSymptoms by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var selectedImagePath by remember { mutableStateOf<String?>(null) }
     var photoLoading by remember { mutableStateOf(false) }
@@ -185,12 +189,25 @@ fun PlantDiagnosisScreen() {
             onClick = {
                 val cleanName = plantNameText.trim()
                 val cleanSymptoms = symptomsText.trim()
+
                 if (cleanName.length < 2 || cleanSymptoms.length < 3) {
                     resultText = "Enter a plant name (at least 2 characters) and symptoms (at least 3 characters)."
                 } else {
                     try {
-                        // Save first, so the request is not lost if the network/backend fails.
-                        val item = historyRepository.savePendingRequest(cleanName, cleanSymptoms)
+                        // Зберігаємо дані останнього запиту для відображення
+                        lastSubmittedPlantName = cleanName
+                        lastSubmittedSymptoms = cleanSymptoms
+
+                        // Очищаємо поля вводу
+                        plantNameText = ""
+                        symptomsText = ""
+
+                        // Зберігаємо запит в історії
+                        val item = historyRepository.savePendingRequest(
+                            cleanName,
+                            cleanSymptoms
+                        )
+
                         isLoading = true
                         resultText = "Request saved. Sending it to the AI service..."
                         sendSavedDiagnosis(context, historyRepository, item.id) { updated, message ->
@@ -221,6 +238,38 @@ fun PlantDiagnosisScreen() {
 
         HorizontalDivider()
 
+// Останній відправлений запит
+        if (lastSubmittedPlantName.isNotBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Last submitted request",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text(
+                        text = "Plant",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+
+                    Text(lastSubmittedPlantName)
+
+                    Text(
+                        text = "Symptoms",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+
+                    Text(lastSubmittedSymptoms)
+                }
+            }
+        }
+
+// Результат діагностики
         Card(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -229,7 +278,7 @@ fun PlantDiagnosisScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Diagnosis result",
+                    text = "Diagnosis result",
                     style = MaterialTheme.typography.titleMedium
                 )
 
@@ -675,14 +724,109 @@ private fun formatTimestamp(timestamp: Long): String =
 @Composable
 fun PlantCatalogScreen() {
     val context = LocalContext.current
-    val repository = remember(context) { PlantCatalogRepository(context) }
-    val plants = remember { mutableStateListOf<PlantCatalogItem>() }
+
+    val repository = remember(context) {
+        PlantCatalogRepository(context)
+    }
+
+    val plants = remember {
+        mutableStateListOf<PlantCatalogItem>()
+    }
 
     var plantName by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var editingPlantId by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf("Your plants are saved on this device.") }
+
+    // Шлях до фото, яке зараз вибране у формі.
+    var selectedPhotoPath by remember { mutableStateOf<String?>(null) }
+
+    // Фото, яке було у рослини до початку редагування.
+    // Потрібне, щоб видалити старий файл після успішної заміни.
+    var originalPhotoPath by remember { mutableStateOf<String?>(null) }
+
+    var message by remember {
+        mutableStateOf("Your plants are saved on this device.")
+    }
+
     var isLoaded by remember { mutableStateOf(false) }
+
+    // Вибір фотографії з галереї.
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+
+        if (uri != null) {
+            var newFile: File? = null
+
+            try {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+
+                if (mime !in setOf("image/jpeg", "image/png", "image/webp")) {
+                    message = "Only JPEG, PNG, and WEBP photos are supported."
+                    return@rememberLauncherForActivityResult
+                }
+
+                val extension = when (mime) {
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    else -> "jpg"
+                }
+
+                val folder = File(context.filesDir, "catalog_photos")
+                if (!folder.exists() && !folder.mkdirs()) {
+                    error("Could not create the catalog photo folder.")
+                }
+
+                newFile = File(
+                    folder,
+                    "plant_${UUID.randomUUID()}.$extension"
+                )
+
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(newFile).use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: error("Could not open the selected photo.")
+
+                if (newFile.length() > 5L * 1024 * 1024) {
+                    newFile.delete()
+                    message = "Photo must be 5 MB or smaller."
+                } else {
+                    // Якщо раніше у формі вже було вибране нове фото,
+                    // видаляємо його копію, щоб не залишати зайвих файлів.
+                    val previousSelected = selectedPhotoPath
+
+                    if (
+                        previousSelected != null &&
+                        previousSelected != originalPhotoPath
+                    ) {
+                        File(previousSelected).delete()
+                    }
+
+                    selectedPhotoPath = newFile.absolutePath
+                    message = "Photo selected."
+                }
+            } catch (exception: Exception) {
+                newFile?.delete()
+                message = exception.message ?: "Could not load the photo."
+            }
+        }
+    }
+
+    fun clearForm() {
+        // Видаляємо тимчасове нове фото, якщо воно ще не збережене.
+        val selected = selectedPhotoPath
+
+        if (selected != null && selected != originalPhotoPath) {
+            File(selected).delete()
+        }
+
+        plantName = ""
+        note = ""
+        editingPlantId = null
+        selectedPhotoPath = null
+        originalPhotoPath = null
+    }
 
     LaunchedEffect(repository) {
         try {
@@ -690,7 +834,8 @@ fun PlantCatalogScreen() {
             plants.addAll(repository.loadPlants())
             message = "Your plants are saved on this device."
         } catch (exception: Exception) {
-            message = exception.message ?: "Could not load the catalog. Your saved data may be unavailable."
+            message = exception.message
+                ?: "Could not load the catalog. Your saved data may be unavailable."
         } finally {
             isLoaded = true
         }
@@ -703,8 +848,15 @@ fun PlantCatalogScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("My Plant Catalog", style = MaterialTheme.typography.titleLarge)
-        Text("Keep a simple list of your plants and optional notes.", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "My Plant Catalog",
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Text(
+            "Keep a list of your plants with photos and optional notes.",
+            style = MaterialTheme.typography.bodyMedium
+        )
 
         OutlinedTextField(
             value = plantName,
@@ -713,6 +865,7 @@ fun PlantCatalogScreen() {
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+
         OutlinedTextField(
             value = note,
             onValueChange = { note = it },
@@ -720,6 +873,56 @@ fun PlantCatalogScreen() {
             modifier = Modifier.fillMaxWidth(),
             minLines = 2
         )
+
+        // Кнопка вибору фото.
+        OutlinedButton(
+            onClick = { photoPicker.launch("image/*") },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = isLoaded
+        ) {
+            Text(
+                if (selectedPhotoPath == null) {
+                    "Add photo"
+                } else {
+                    "Change photo"
+                }
+            )
+        }
+
+        // Попередній перегляд вибраного фото.
+        selectedPhotoPath?.let { path ->
+            val bitmap = remember(path) {
+                BitmapFactory.decodeFile(path)
+            }
+
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Selected plant photo",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Text("Could not display the selected photo.")
+            }
+
+            OutlinedButton(
+                onClick = {
+                    if (path != originalPhotoPath) {
+                        File(path).delete()
+                    }
+                    selectedPhotoPath = null
+                    message = "Photo removed from the form."
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isLoaded
+            ) {
+                Text("Remove photo")
+            }
+        }
+
         Button(
             onClick = {
                 if (plantName.isBlank()) {
@@ -727,91 +930,210 @@ fun PlantCatalogScreen() {
                 } else {
                     try {
                         val currentEditingId = editingPlantId
-                        val updatedPlants = if (currentEditingId == null) {
-                            repository.addPlant(plantName, note)
-                        } else {
-                            repository.updatePlant(currentEditingId, plantName, note)
+                        val oldPhotoPath = originalPhotoPath
+
+                        val updatedPlants =
+                            if (currentEditingId == null) {
+                                repository.addPlant(
+                                    name = plantName,
+                                    note = note,
+                                    photoPath = selectedPhotoPath
+                                )
+                            } else {
+                                repository.updatePlant(
+                                    id = currentEditingId,
+                                    name = plantName,
+                                    note = note,
+                                    photoPath = selectedPhotoPath
+                                )
+                            }
+
+                        // Після успішного збереження видаляємо старе фото,
+                        // якщо користувач його замінив або прибрав.
+                        if (
+                            oldPhotoPath != null &&
+                            oldPhotoPath != selectedPhotoPath
+                        ) {
+                            File(oldPhotoPath).delete()
                         }
+
                         plants.clear()
                         plants.addAll(updatedPlants)
+
                         plantName = ""
                         note = ""
                         editingPlantId = null
-                        message = if (currentEditingId == null) "Plant added to your catalog." else "Plant changes saved."
+                        selectedPhotoPath = null
+                        originalPhotoPath = null
+
+                        message = if (currentEditingId == null) {
+                            "Plant added to your catalog."
+                        } else {
+                            "Plant changes saved."
+                        }
                     } catch (exception: Exception) {
-                        message = exception.message ?: "Could not save this plant."
+                        message = exception.message
+                            ?: "Could not save this plant."
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = isLoaded
-        ) { Text(if (editingPlantId == null) "Add plant" else "Save changes") }
+        ) {
+            Text(
+                if (editingPlantId == null) "Add plant"
+                else "Save changes"
+            )
+        }
 
         if (editingPlantId != null) {
             OutlinedButton(
                 onClick = {
-                    plantName = ""
-                    note = ""
-                    editingPlantId = null
+                    clearForm()
                     message = "Editing cancelled."
                 },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = isLoaded
-            ) { Text("Cancel editing") }
+            ) {
+                Text("Cancel editing")
+            }
         }
 
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
-            color = if (message.startsWith("Could not") || message.startsWith("Please") || message.startsWith("The saved"))
-                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (
+                message.startsWith("Could not") ||
+                message.startsWith("Please") ||
+                message.startsWith("The saved")
+            ) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
         )
+
         HorizontalDivider()
 
-        if (plants.isEmpty()) {
-            Text(if (isLoaded) "Your catalog is empty. Add your first plant above." else "Loading your catalog...")
+        if (!isLoaded) {
+            Text("Loading your catalog...")
+        } else if (plants.isEmpty()) {
+            Text("Your catalog is empty. Add your first plant above.")
         } else {
-            Text("Saved plants (${plants.size})", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Saved plants (${plants.size})",
+                style = MaterialTheme.typography.titleMedium
+            )
+
             plants.forEach { plant ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(plant.name, style = MaterialTheme.typography.titleMedium)
-                        plant.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        // Фото збереженої рослини.
+                        plant.photoPath?.let { path ->
+                            val bitmap = remember(path) {
+                                if (File(path).exists()) {
+                                    BitmapFactory.decodeFile(path)
+                                } else {
+                                    null
+                                }
+                            }
+
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = "${plant.name} photo",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(200.dp),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+
+                        Text(
+                            plant.name,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        plant.note
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Spacer(modifier = Modifier.weight(1f))
-                            OutlinedButton(onClick = {
-                                plantName = plant.name
-                                note = plant.note.orEmpty()
-                                editingPlantId = plant.id
-                                message = "Editing ${plant.name}."
-                            }) { Text("Edit") }
-                            OutlinedButton(onClick = {
-                                try {
-                                    val updatedPlants = repository.deletePlant(plant.id)
-                                    plants.clear()
-                                    plants.addAll(updatedPlants)
-                                    if (editingPlantId == plant.id) {
-                                        plantName = ""
-                                        note = ""
-                                        editingPlantId = null
+
+                            OutlinedButton(
+                                onClick = {
+                                    // Якщо у формі було інше тимчасове фото,
+                                    // видаляємо його перед переходом до редагування.
+                                    val previousSelected = selectedPhotoPath
+
+                                    if (
+                                        previousSelected != null &&
+                                        previousSelected != originalPhotoPath
+                                    ) {
+                                        File(previousSelected).delete()
                                     }
-                                    message = "Plant deleted."
-                                } catch (exception: Exception) {
-                                    message = exception.message ?: "Could not delete this plant."
+
+                                    plantName = plant.name
+                                    note = plant.note.orEmpty()
+                                    editingPlantId = plant.id
+                                    selectedPhotoPath = plant.photoPath
+                                    originalPhotoPath = plant.photoPath
+                                    message = "Editing ${plant.name}."
                                 }
-                            }) { Text("Delete") }
+                            ) {
+                                Text("Edit")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        val updatedPlants =
+                                            repository.deletePlant(plant.id)
+
+                                        // Видаляємо файл фото цієї рослини.
+                                        plant.photoPath?.let { path ->
+                                            File(path).delete()
+                                        }
+
+                                        plants.clear()
+                                        plants.addAll(updatedPlants)
+
+                                        if (editingPlantId == plant.id) {
+                                            clearForm()
+                                        }
+
+                                        message = "Plant deleted."
+                                    } catch (exception: Exception) {
+                                        message = exception.message
+                                            ?: "Could not delete this plant."
+                                    }
+                                }
+                            ) {
+                                Text("Delete")
+                            }
                         }
                     }
                 }
             }
         }
+
         Spacer(modifier = Modifier.height(8.dp))
     }
 }
-

@@ -12,10 +12,12 @@ import java.util.UUID
  * Каталог не використовує backend або AI.
  */
 class PlantCatalogRepository(context: Context) {
+
     private val preferences = context.applicationContext.getSharedPreferences(
         PREFERENCES_NAME,
         Context.MODE_PRIVATE
     )
+
     private val gson = Gson()
     private val listType = object : TypeToken<List<PlantCatalogItem>>() {}.type
 
@@ -39,35 +41,57 @@ class PlantCatalogRepository(context: Context) {
     }
 
     @Synchronized
-    fun addPlant(name: String, note: String?): List<PlantCatalogItem> {
+    fun addPlant(
+        name: String,
+        note: String?,
+        photoPath: String? = null
+    ): List<PlantCatalogItem> {
         val cleanedName = name.trim()
-        require(cleanedName.isNotEmpty()) { "Plant name cannot be empty." }
+        require(cleanedName.isNotEmpty()) {
+            "Plant name cannot be empty."
+        }
 
         val cleanedNote = note?.trim()?.takeIf { it.isNotEmpty() }
-        val updatedPlants = loadPlants() + PlantCatalogItem(
-            id = UUID.randomUUID().toString(),
-            name = cleanedName,
-            note = cleanedNote
-        )
+
+        val updatedPlants = listOf(
+            PlantCatalogItem(
+                id = UUID.randomUUID().toString(),
+                name = cleanedName,
+                note = cleanedNote,
+                photoPath = photoPath
+            )
+        ) + loadPlants()
 
         savePlants(updatedPlants)
         return updatedPlants
     }
 
     @Synchronized
-    fun updatePlant(id: String, name: String, note: String?): List<PlantCatalogItem> {
+    fun updatePlant(
+        id: String,
+        name: String,
+        note: String?,
+        photoPath: String? = null
+    ): List<PlantCatalogItem> {
         val cleanedName = name.trim()
-        require(cleanedName.isNotEmpty()) { "Plant name cannot be empty." }
+        require(cleanedName.isNotEmpty()) {
+            "Plant name cannot be empty."
+        }
 
         val cleanedNote = note?.trim()?.takeIf { it.isNotEmpty() }
         val currentPlants = loadPlants()
+
         require(currentPlants.any { it.id == id }) {
             "The plant you are trying to edit no longer exists."
         }
 
         val updatedPlants = currentPlants.map { plant ->
             if (plant.id == id) {
-                plant.copy(name = cleanedName, note = cleanedNote)
+                plant.copy(
+                    name = cleanedName,
+                    note = cleanedNote,
+                    photoPath = photoPath
+                )
             } else {
                 plant
             }
@@ -86,7 +110,10 @@ class PlantCatalogRepository(context: Context) {
 
     private fun savePlants(plants: List<PlantCatalogItem>) {
         val json = gson.toJson(plants)
-        val saved = preferences.edit().putString(KEY_PLANTS, json).commit()
+        val saved = preferences.edit()
+            .putString(KEY_PLANTS, json)
+            .commit()
+
         if (!saved) {
             throw IOException("Could not save the plant catalog.")
         }
