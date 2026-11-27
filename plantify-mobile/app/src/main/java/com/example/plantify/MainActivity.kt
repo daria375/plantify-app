@@ -1,5 +1,13 @@
 package com.example.plantify
 
+import androidx.compose.ui.draw.clip
+import com.example.plantify.ui.theme.PlantifyGreenLight
+import com.example.plantify.ui.theme.PlantifyGreenDark
+import com.example.plantify.ui.theme.PlantifyBorder
+import com.example.plantify.ui.theme.PlantifySurfaceVariant
+import com.example.plantify.ui.theme.PlantifySurface
+import com.example.plantify.ui.theme.PlantifyBackground
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.layout.ContentScale
 import android.os.Bundle
@@ -22,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -84,33 +93,100 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun PlantifyHomeScreen() {
-    var selectedTab by remember { mutableStateOf(PlantifyTab.DIAGNOSTICS) }
+    var selectedTab by remember {
+        mutableStateOf(PlantifyTab.DIAGNOSTICS)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        Text(
-            text = "🌱 Plantify",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-        )
 
-        TabRow(selectedTabIndex = selectedTab.ordinal) {
-            PlantifyTab.values().forEach { tab ->
-                Tab(
-                    selected = selectedTab == tab,
-                    onClick = { selectedTab = tab },
-                    text = { Text(tab.title) }
-                )
+        // Верхній заголовок
+        Column(
+            modifier = Modifier.padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 16.dp,
+                bottom = 12.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "Plantify",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Text(
+                text = "Your little green space",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Основний контент
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            when (selectedTab) {
+                PlantifyTab.DIAGNOSTICS -> PlantDiagnosisScreen()
+                PlantifyTab.HISTORY -> PlantDiagnosisHistoryScreen()
+                PlantifyTab.CATALOG -> PlantCatalogScreen()
             }
         }
 
-        when (selectedTab) {
-            PlantifyTab.DIAGNOSTICS -> PlantDiagnosisScreen()
-            PlantifyTab.HISTORY -> PlantDiagnosisHistoryScreen()
-            PlantifyTab.CATALOG -> PlantCatalogScreen()
+        // Нижня навігація
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 8.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+
+                PlantifyTab.values().forEach { tab ->
+
+                    val isSelected = selectedTab == tab
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                selectedTab = tab
+                            }
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+
+                        Text(
+                            text = when (tab) {
+                                PlantifyTab.DIAGNOSTICS -> "🌿"
+                                PlantifyTab.HISTORY -> "📋"
+                                PlantifyTab.CATALOG -> "🪴"
+                            },
+                            style = MaterialTheme.typography.titleLarge
+                        )
+
+                        Text(
+                            text = tab.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -164,26 +240,82 @@ fun PlantDiagnosisScreen() {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Text(text = "AI Diagnostics", style = MaterialTheme.typography.titleLarge)
 
-        OutlinedTextField(
-            value = plantNameText,
-            onValueChange = { plantNameText = it },
-            label = { Text("Plant name (e.g., Monstera)") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
+        // Вступний блок
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Plant health",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
 
-        OutlinedTextField(
-            value = symptomsText,
-            onValueChange = { symptomsText = it },
-            label = { Text("Describe the symptoms (e.g., yellow leaves)") },
+            Text(
+                text = "Tell us what's happening with your plant, and AI will help you understand the problem.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Форма текстової діагностики
+        Card(
             modifier = Modifier.fillMaxWidth(),
-            minLines = 2
-        )
+            colors = androidx.compose.material3.CardDefaults.cardColors(
+                containerColor = PlantifyGreenLight
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Describe your plant",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = "Enter its name and describe the symptoms.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = plantNameText,
+                    onValueChange = { plantNameText = it },
+                    label = { Text("Plant name") },
+                    placeholder = { Text("e.g. Monstera") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = PlantifyBorder,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedContainerColor = PlantifySurfaceVariant,
+                        focusedContainerColor = PlantifySurfaceVariant
+                    )
+                )
+
+                OutlinedTextField(
+                    value = symptomsText,
+                    onValueChange = { symptomsText = it },
+                    label = { Text("Symptoms") },
+                    placeholder = { Text("Describe yellow leaves, spots, wilting...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    shape = MaterialTheme.shapes.large,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = PlantifyBorder,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedContainerColor = PlantifySurfaceVariant,
+                        focusedContainerColor = PlantifySurfaceVariant
+                    )
+                )
+            }
+        }
 
         Button(
             onClick = {
@@ -230,10 +362,21 @@ fun PlantDiagnosisScreen() {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !isLoading
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            enabled = !isLoading,
+            shape = MaterialTheme.shapes.large,
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         ) {
-            Text(if (isLoading) "Processing..." else "Diagnose now")
+            Text(
+                if (isLoading) "Analyzing your plant..."
+                else "Analyze plant",
+                style = MaterialTheme.typography.titleMedium
+            )
         }
 
         HorizontalDivider()
@@ -241,7 +384,10 @@ fun PlantDiagnosisScreen() {
 // Останній відправлений запит
         if (lastSubmittedPlantName.isNotBlank()) {
             Card(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = PlantifySurfaceVariant
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -271,20 +417,25 @@ fun PlantDiagnosisScreen() {
 
 // Результат діагностики
         Card(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.CardDefaults.cardColors(
+                containerColor = PlantifyGreenLight
+            )
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "Diagnosis result",
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
                 )
 
                 Text(
                     text = resultText,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -304,10 +455,21 @@ fun PlantDiagnosisScreen() {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !isLoading
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            enabled = !isLoading,
+            shape = MaterialTheme.shapes.large,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                PlantifyBorder
+            ),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = PlantifyGreenDark
+            )
         ) {
-            Text("Save for later (offline queue)")
+            Text("Save for later")
         }
 
         Text(
@@ -320,10 +482,29 @@ fun PlantDiagnosisScreen() {
         Text("Photo diagnosis", style = MaterialTheme.typography.titleMedium)
         Text("Select a clear photo of the plant or affected leaves. Plant name is optional.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(
-            onClick = { photoPicker.launch("image/*") },
+            onClick = {
+                photoPicker.launch("image/*")
+            },
             enabled = !isLoading && !photoLoading,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (selectedImagePath == null) "Choose photo" else "Choose another photo") }
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = MaterialTheme.shapes.large,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                PlantifyBorder
+            ),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = PlantifyGreenDark
+            )
+        ) {
+            Text(
+                if (selectedImagePath == null) "Choose photo"
+                else "Choose another photo",
+                style = MaterialTheme.typography.titleSmall
+            )
+        }
         selectedImagePath?.let { path ->
             val bitmap = remember(path) { BitmapFactory.decodeFile(path) }
             bitmap?.let {
@@ -358,11 +539,21 @@ fun PlantDiagnosisScreen() {
                 }
             },
             enabled = selectedImagePath != null && !isLoading && !photoLoading,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = MaterialTheme.shapes.large,
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         ) { Text(if (photoLoading) "Analyzing..." else "Analyze photo") }
         if (photoResult.isNotBlank()) {
             Card(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = PlantifyGreenLight
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -604,39 +795,197 @@ fun PlantDiagnosisHistoryScreen() {
 
         if (message.isNotBlank()) {
             Text(
-                message,
-                color = if (message.contains("Could not", ignoreCase = true) || message.contains("error", ignoreCase = true))
-                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(vertical = 4.dp)
             )
         }
 
         if (selectedItem != null) {
             val item = selectedItem!!
-            Text("Request details", style = MaterialTheme.typography.titleMedium)
-            Text("Date: ${formatTimestamp(item.createdAt)}")
-            Text("Status: ${statusLabel(item.status)}")
-            HorizontalDivider()
-            Text("Plant", style = MaterialTheme.typography.titleSmall)
-            Text(item.plantName)
-            Text("Input", style = MaterialTheme.typography.titleSmall)
-            Text(if (item.imageFilePath != null) "Photo analysis" else item.symptoms)
-            item.imageFilePath?.let { imagePath ->
-                val imageBitmap = remember(imagePath) { BitmapFactory.decodeFile(imagePath) }
-                if (imageBitmap != null) Image(
-                    bitmap = imageBitmap.asImageBitmap(),
-                    contentDescription = "Saved photo",
-                    modifier = Modifier.fillMaxWidth().height(200.dp)
+
+            Text(
+                text = "Request details",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = PlantifySurfaceVariant
                 )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Date",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Text(
+                        text = formatTimestamp(item.createdAt),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+
+                    HorizontalDivider(color = PlantifyBorder)
+
+                    Text(
+                        text = "Status",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Text(
+                        text = statusLabel(item.status),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = PlantifySurface
+                ),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Plant information",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    Text(
+                        text = item.plantName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    HorizontalDivider(color = PlantifyBorder)
+
+                    Text(
+                        text = if (item.imageFilePath != null) "Photo analysis" else "Symptoms",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (item.imageFilePath != null) {
+                        val imagePath = item.imageFilePath
+                        val imageBitmap = remember(imagePath) {
+                            BitmapFactory.decodeFile(imagePath)
+                        }
+
+                        if (imageBitmap != null) {
+                            Image(
+                                bitmap = imageBitmap.asImageBitmap(),
+                                contentDescription = "Saved photo",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(200.dp),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = item.symptoms,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             }
 
             if (item.status == DiagnosisStatus.READY) {
-                Text("Category", style = MaterialTheme.typography.titleSmall)
-                Text(item.category)
-                if (item.needsBetterImage) Text("The AI indicates that a clearer photo is needed.")
-                Text("Severity", style = MaterialTheme.typography.titleSmall)
-                Text(item.severity)
-                Text("Recommendations", style = MaterialTheme.typography.titleSmall)
-                item.recommendations.forEach { Text("• $it") }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = PlantifyGreenLight
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Diagnosis result",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PlantifyGreenDark
+                        )
+
+                        Text(
+                            text = "Category",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Text(
+                            text = item.category,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        if (item.needsBetterImage) {
+                            Text(
+                                text = "The AI indicates that a clearer photo is needed.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        HorizontalDivider(color = PlantifyBorder)
+
+                        Text(
+                            text = "Severity",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Text(
+                            text = item.severity,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PlantifyGreenDark
+                        )
+
+                        HorizontalDivider(color = PlantifyBorder)
+
+                        Text(
+                            text = "Recommendations",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PlantifyGreenDark
+                        )
+
+                        item.recommendations.forEach { recommendation ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "•",
+                                    color = PlantifyGreenDark
+                                )
+                                Text(
+                                    text = recommendation,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
             } else {
                 Text(item.errorMessage ?: when (item.status) {
                     DiagnosisStatus.PENDING -> "This request is saved locally and has not been sent yet."
@@ -649,24 +998,74 @@ fun PlantDiagnosisHistoryScreen() {
                 Button(
                     onClick = { sendItem(item.id) },
                     enabled = item.id !in sendingIds,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (item.id in sendingIds) "Sending..." else "Send / Retry") }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = MaterialTheme.shapes.large,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(
+                        if (item.id in sendingIds) "Sending..." else "Send / Retry",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
             }
-            Button(onClick = { selectedItem = null }, modifier = Modifier.fillMaxWidth()) {
-                Text("Back to history")
+
+            OutlinedButton(
+                onClick = { selectedItem = null },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                ),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlantifySurface,
+                    contentColor = PlantifyGreenDark
+                )
+            ) {
+                Text(
+                    "Back to history",
+                    style = MaterialTheme.typography.titleSmall
+                )
             }
+
             OutlinedButton(
                 onClick = { itemToDelete = item },
                 enabled = item.id !in sendingIds,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Delete this item") }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                ),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlantifySurface,
+                    contentColor = MaterialTheme.colorScheme.error
+                )
+            ) {
+                Text(
+                    "Delete this item",
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
         } else {
             if (!isLoaded) {
                 Text("Loading diagnosis history...")
             } else if (history.isEmpty()) {
                 Text("Your diagnosis history is empty. Run a diagnosis or save a request for later.")
             } else {
-                Text("Saved requests and diagnoses (${history.size})", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Saved requests and diagnoses (${history.size})",
+                    style = MaterialTheme.typography.titleMedium
+                )
                 OutlinedButton(
                     onClick = { showClearConfirmation = true },
                     enabled = sendingIds.isEmpty(),
@@ -677,10 +1076,14 @@ fun PlantDiagnosisHistoryScreen() {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedItem = item }
+                            .clickable { selectedItem = item },
+                        shape = MaterialTheme.shapes.large,
+                        colors = androidx.compose.material3.CardDefaults.cardColors(
+                            containerColor = PlantifySurfaceVariant
+                        )
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(item.plantName, style = MaterialTheme.typography.titleMedium)
@@ -688,10 +1091,19 @@ fun PlantDiagnosisHistoryScreen() {
                             if (item.status == DiagnosisStatus.READY) {
                                 Text("${item.category} • ${item.severity}")
                             } else {
-                                Text(item.errorMessage ?: item.symptoms, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    item.errorMessage ?: item.symptoms,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                             }
-                            Text(if (item.imageFilePath != null) "Photo-based request" else "Symptoms: ${item.symptoms}", style = MaterialTheme.typography.bodyMedium)
-                            Text(formatTimestamp(item.createdAt), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (item.imageFilePath != null) "Photo-based request" else "Symptoms: ${item.symptoms}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                formatTimestamp(item.createdAt),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -700,14 +1112,26 @@ fun PlantDiagnosisHistoryScreen() {
                                     Button(
                                         onClick = { sendItem(item.id) },
                                         enabled = item.id !in sendingIds,
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(if (item.id in sendingIds) "Sending..." else "Send / Retry") }
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp),
+                                        shape = MaterialTheme.shapes.large,
+                                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    ) {
+                                        Text(if (item.id in sendingIds) "Sending..." else "Send / Retry")
+                                    }
                                 }
+
                                 OutlinedButton(
                                     onClick = { itemToDelete = item },
                                     enabled = item.id !in sendingIds,
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Delete") }
+                                ) {
+                                    Text("Delete")
+                                }
                             }
                         }
                     }
@@ -849,43 +1273,69 @@ fun PlantCatalogScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            "My Plant Catalog",
-            style = MaterialTheme.typography.titleLarge
+            text = "My Plant Catalog",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
-            "Keep a list of your plants with photos and optional notes.",
-            style = MaterialTheme.typography.bodyMedium
+            text = "Your personal collection of plants",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         OutlinedTextField(
             value = plantName,
             onValueChange = { plantName = it },
-            label = { Text("Plant name (required)") },
+            label = { Text("Plant name") },
+            placeholder = { Text("e.g. Monstera") },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            singleLine = true,
+            shape = MaterialTheme.shapes.large,
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = PlantifyBorder,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedContainerColor = PlantifyBackground,
+                focusedContainerColor = PlantifyBackground
+            )
         )
 
         OutlinedTextField(
             value = note,
             onValueChange = { note = it },
             label = { Text("Note (optional)") },
+            placeholder = { Text("Add some details about your plant...") },
             modifier = Modifier.fillMaxWidth(),
-            minLines = 2
+            minLines = 3,
+            shape = MaterialTheme.shapes.large,
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = PlantifyBorder,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedContainerColor = PlantifyBackground,
+                focusedContainerColor = PlantifyBackground
+            )
         )
 
         // Кнопка вибору фото.
         OutlinedButton(
             onClick = { photoPicker.launch("image/*") },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = isLoaded
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = MaterialTheme.shapes.large,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                PlantifyBorder
+            ),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                containerColor = PlantifySurface,
+                contentColor = PlantifyGreenDark
+            )
         ) {
             Text(
-                if (selectedPhotoPath == null) {
-                    "Add photo"
-                } else {
-                    "Change photo"
-                }
+                if (selectedPhotoPath == null) "Choose photo"
+                else "Choose another photo",
+                style = MaterialTheme.typography.titleSmall
             )
         }
 
@@ -916,10 +1366,24 @@ fun PlantCatalogScreen() {
                     selectedPhotoPath = null
                     message = "Photo removed from the form."
                 },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isLoaded
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                enabled = isLoaded,
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                ),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlantifySurface,
+                    contentColor = MaterialTheme.colorScheme.error
+                )
             ) {
-                Text("Remove photo")
+                Text(
+                    "Remove photo",
+                    style = MaterialTheme.typography.titleSmall
+                )
             }
         }
 
@@ -977,12 +1441,20 @@ fun PlantCatalogScreen() {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = isLoaded
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            enabled = isLoaded,
+            shape = MaterialTheme.shapes.large,
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         ) {
             Text(
                 if (editingPlantId == null) "Add plant"
-                else "Save changes"
+                else "Save changes",
+                style = MaterialTheme.typography.titleSmall
             )
         }
 
@@ -992,10 +1464,24 @@ fun PlantCatalogScreen() {
                     clearForm()
                     message = "Editing cancelled."
                 },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isLoaded
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                enabled = isLoaded,
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                ),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlantifySurface,
+                    contentColor = PlantifyGreenDark
+                )
             ) {
-                Text("Cancel editing")
+                Text(
+                    "Cancel editing",
+                    style = MaterialTheme.typography.titleSmall
+                )
             }
         }
 
@@ -1013,7 +1499,10 @@ fun PlantCatalogScreen() {
             }
         )
 
-        HorizontalDivider()
+        HorizontalDivider(
+            color = PlantifyBorder,
+            thickness = 1.dp
+        )
 
         if (!isLoaded) {
             Text("Loading your catalog...")
@@ -1027,7 +1516,15 @@ fun PlantCatalogScreen() {
 
             plants.forEach { plant ->
                 Card(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = PlantifySurface
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        PlantifyBorder
+                    )
                 ) {
                     Column(
                         modifier = Modifier
@@ -1051,23 +1548,26 @@ fun PlantCatalogScreen() {
                                     contentDescription = "${plant.name} photo",
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(200.dp),
+                                        .height(200.dp)
+                                        .clip(MaterialTheme.shapes.large),
                                     contentScale = ContentScale.Crop
                                 )
                             }
                         }
 
                         Text(
-                            plant.name,
-                            style = MaterialTheme.typography.titleMedium
+                            text = plant.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
 
                         plant.note
                             ?.takeIf { it.isNotBlank() }
                             ?.let {
                                 Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    text = it,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -1096,9 +1596,24 @@ fun PlantCatalogScreen() {
                                     selectedPhotoPath = plant.photoPath
                                     originalPhotoPath = plant.photoPath
                                     message = "Editing ${plant.name}."
-                                }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = MaterialTheme.shapes.large,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    PlantifyBorder
+                                ),
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = PlantifySurface,
+                                    contentColor = PlantifyGreenDark
+                                )
                             ) {
-                                Text("Edit")
+                                Text(
+                                    "Edit",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
                             }
 
                             OutlinedButton(
@@ -1124,9 +1639,24 @@ fun PlantCatalogScreen() {
                                         message = exception.message
                                             ?: "Could not delete this plant."
                                     }
-                                }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = MaterialTheme.shapes.large,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    PlantifyBorder
+                                ),
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = PlantifySurface,
+                                    contentColor = MaterialTheme.colorScheme.error
+                                )
                             ) {
-                                Text("Delete")
+                                Text(
+                                    "Delete",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
                             }
                         }
                     }
