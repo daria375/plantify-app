@@ -1,29 +1,63 @@
 # API Contract
 
 ## GET /health
-Basic backend status.
+
+Returns basic backend status.
 
 ## POST /api/v1/diagnose
-JSON body: `plant_name` (required, min 2 characters), `symptoms` (required, min 3 characters). Returns `status`, `category`, `severity`, `recommendations`, `request_id`, and `needs_better_image` (false for text diagnosis).
+
+Accepts:
+- `plant_name` (required string, min 2)
+- `symptoms` (required string, min 3)
+
+Returns:
+- `status`
+- `category`
+- `severity`
+- `recommendations`
+- `request_id`
+
+The `request_id` is uniquely generated for each diagnosis request.
 
 ## POST /api/v1/diagnose/image
-Multipart form:
-- `image`: required file, JPEG, PNG, or WEBP; maximum 5 MB.
-- `plant_name`: optional text.
 
-Successful JSON response: `status`, `category`, `severity`, `recommendations` (exactly three), `request_id`, and `needs_better_image`.
+Accepts a multipart/form-data request:
+- `image` (required image file)
+- `plant_name` (optional string)
 
-Error codes:
-- `400`: empty/corrupt image.
-- `413`: image exceeds 5 MB.
-- `415`: unsupported media type or content-type mismatch.
-- `422`: missing required multipart field / validation error.
-- `502`: AI provider error.
-- `503`: AI service temporarily unavailable.
-- `501`: provider has no image-diagnosis support.
-- Network errors are handled in Android.
+Supported image formats:
+- JPEG
+- PNG
+- WEBP
 
-The photo endpoint verifies both declared MIME type and actual image format; it does not trust the filename alone.
+Maximum image size: 5 MB.
 
-## Local history
-Android persists text and image requests, results, and states (`pending`, `sending`, `ready`, `error`). Photo requests store an app-private image-file path so a failed request can be retried while that photo remains available.
+Returns:
+- `status`
+- `category`
+- `severity`
+- `recommendations`
+- `needs_better_image`
+
+The `needs_better_image` field indicates whether the provided photo contains insufficient visual information for a reliable diagnosis.
+
+## Error behavior
+
+- `400` — Invalid request or image data.
+- `422` — Request validation error.
+- `502` — AI provider or upstream processing error.
+- `503` — Backend or AI service temporarily unavailable.
+
+Network errors are handled by the mobile application.
+
+## Catalog
+
+The plant catalog is a local Android feature. It stores plant names, optional notes, and optional photos.
+
+Catalog operations (add, edit, delete, and photo management) do not introduce new HTTP endpoints or modify existing API contracts.
+
+## Diagnosis History
+
+Diagnosis history is also stored locally on Android. It keeps diagnosis requests and results, tracks request statuses (`pending`, `sending`, `ready`, `error`), and supports retrying failed requests, viewing details, deleting individual entries, and clearing the history.
+
+History operations do not introduce new HTTP endpoints or modify existing API contracts.

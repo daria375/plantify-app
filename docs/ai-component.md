@@ -9,7 +9,7 @@ The photo flow accepts JPEG, PNG, or WEBP (maximum 5 MB), plus an optional plant
 If the image is blurry, dark, unrelated, or does not show enough detail, the model is instructed to return `needs_better_image=true`, an “Insufficient visual information” category, severity “Unknown”, and guidance for a better photo. The flag is not a confidence score.
 
 ## Separation of responsibilities
-- Mobile: pick an image, persist a local copy, validate size, send multipart request, display results/errors and allow retry through history.
+- Mobile: pick an image, persist a local copy, validate size, send multipart request, display results/errors and allow retry through history. The saved image remains available for retry while its local file exists.
 - API: validate media type, upload size, actual image format and decodability.
 - Service: delegates image diagnosis to the provider.
 - Gemini provider: builds the image+prompt request, validates structured output and maps it to the domain result.

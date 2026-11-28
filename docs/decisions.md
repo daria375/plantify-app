@@ -20,6 +20,18 @@ These choices reflect the existing implementation.
 
 **Reason:** catalog management does not require changes to the existing diagnosis request or response models.
 
+**Decision:** store catalog photos in the application's private file storage and save their file paths in catalog entries.
+
+**Reason:** storing image files separately from catalog metadata avoids placing large image data directly in SharedPreferences. It also allows photos to be added, replaced, and removed independently of the catalog data.
+
+**Decision:** keep catalog photos separate from diagnosis photos.
+
+**Reason:** catalog photos belong to saved plant entries, while diagnosis photos are associated with individual diagnosis requests. Separate storage locations prevent these two features from interfering with each other.
+
+**Decision:** display newer catalog entries before older entries.
+
+**Reason:** recently added plants should be immediately visible without requiring users to scroll through older entries.
+
 ## Local diagnosis history
 
 **Decision:** manage diagnosis history within the Android application.
@@ -38,9 +50,13 @@ These choices reflect the existing implementation.
 
 **Reason:** these statuses allow the application to distinguish saved requests, active processing, successful diagnoses, and failed or interrupted requests.
 
+**Decision:** keep a local copy of diagnosis photos and store its file path with the corresponding history entry.
+
+**Reason:** a failed photo diagnosis can be retried while the locally saved image file remains available, without requiring the user to select the image again.
+
 **Decision:** keep history management separate from the diagnosis API contract.
 
-**Reason:** history operations are local. The existing diagnosis endpoint remains responsible for processing diagnosis requests.
+**Reason:** history operations are local. The existing diagnosis endpoints remain responsible for processing diagnosis requests.
 
 ## Backend Architecture
 

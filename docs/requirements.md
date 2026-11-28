@@ -4,23 +4,33 @@
 
 - Enter a plant name and symptoms.
 - Reject empty input fields on the mobile client.
-- Send diagnosis requests to the FastAPI backend.
+- Send text diagnosis requests to the FastAPI backend.
 - Generate an AI-based category, severity, and recommendations.
+- Support image-based plant diagnosis using an uploaded photo.
+- Allow an optional plant name when submitting a photo for diagnosis.
+- Validate uploaded image formats and file size on the backend.
 - Display loading, success, HTTP error, and network error states.
+- Display a warning when the uploaded image does not provide enough information for reliable diagnosis.
+- Allow failed diagnosis requests to be retried through diagnosis history.
 
 ## Personal plant catalog requirements
 
 - Display the user's saved plants.
 - Add a plant with a required name.
-- Allow an optional text note, if supported by the data model.
+- Allow an optional text note.
+- Allow an optional photo for each plant.
+- Display the saved plant photo when available.
+- Allow users to add, replace, or remove a plant photo.
 - Reject an empty or whitespace-only plant name.
 - Handle leading and trailing whitespace consistently.
 - Edit an existing plant entry without creating a duplicate.
 - Preserve the identifier of an entry when editing it, if the model uses persistent identifiers.
 - Remove a selected plant.
-- Preserve catalog entries after the application is closed and reopened.
+- Display newly added plants above older entries.
+- Preserve catalog entries and their photos after the application is closed and reopened.
 - Refresh the displayed catalog after an add, edit, or delete operation.
 - Keep catalog operations local and independent of backend availability.
+- Store catalog photos in the application's private file storage.
 - Keep the existing diagnosis scenario working.
 
 ## Diagnosis history requirements
@@ -39,6 +49,9 @@
 - Preserve history entries between application launches.
 - Keep history browsing and management independent of backend availability.
 - Use the existing diagnosis API when a saved request is submitted or retried.
+- Preserve locally stored diagnosis photos for retry while their files remain available.
+- Keep diagnosis photos separate from plant catalog photos.
+- Store diagnosis photos in the application's private file storage.
 - Do not introduce additional API endpoints solely for history management.
 
 ## Acceptance criteria
@@ -48,10 +61,14 @@
 - An existing plant can be edited.
 - Editing a plant does not create an unintended duplicate.
 - A selected plant can be deleted without deleting other entries.
-- Catalog data persists after restarting the application.
+- A plant photo can be added, replaced, and removed.
+- Catalog data and photos persist after restarting the application.
+- Newly added plants appear above older entries.
 - An empty catalog has a clear empty-state message.
 - Catalog operations do not require a network request.
-- The existing AI diagnosis flow still works.
+- The existing text-based AI diagnosis flow still works.
+- A user can submit a photo for AI diagnosis.
+- Supported image formats and file size restrictions are validated.
 - Mobile and backend API models remain compatible.
 - The Android project builds successfully.
 - Automated tests or documented manual checks cover the new and existing behavior.
@@ -71,3 +88,6 @@
 - Never store API keys or secrets in source code or documentation.
 - Use synthetic or anonymized data for tests and examples.
 - Do not introduce unnecessary backend endpoints or transmit catalog data to the AI service.
+- Store catalog and diagnosis photos in separate application-private directories.
+- Keep locally stored image files and their references consistent when entries are edited or deleted.
+- Do not assume that local catalog data or diagnosis history is backed up or synchronized to a remote service.

@@ -1,6 +1,8 @@
 # Plantify 🌿
 
-Plantify is an eco-friendly Android application designed to help users take care of their indoor plants. It combines an AI-powered plant diagnostics feature with a personal plant catalog.
+Plantify is an eco-friendly Android application designed to help users take care of their indoor plants. It combines AI-powered plant diagnostics with a personal plant catalog and local diagnosis history.
+
+The application supports two diagnosis modes: text-based diagnosis using plant symptoms and image-based diagnosis using a selected plant photo.
 
 ## Lab 5 — Architecture Refactoring
 
@@ -26,12 +28,16 @@ The refactoring addressed these issues by introducing separate API, service, dom
 
 ## 🚀 Key Features
 
-- **AI Plant Diagnostics:** Describe plant symptoms in natural language and receive an AI-generated analysis, including a problem category, severity level, and recommendations.
+- **Text-based AI Plant Diagnostics:** Describe plant symptoms in natural language and receive an AI-generated analysis, including a problem category, severity level, and recommendations.
+- **Photo-based AI Plant Diagnostics:** Select a plant photo and receive an AI-generated analysis of visible symptoms. A plant name can also be provided optionally.
+- **Image Validation:** Validate supported image formats and file size before processing.
 - **Diagnosis History:** Save diagnosis requests for later, review previous results, inspect entry details, retry failed requests, delete individual entries, and clear the history.
 - **Diagnosis Status Tracking:** Track requests using `pending`, `sending`, `ready`, and `error` statuses.
-- **Personal Plant Catalog:** Add and view plant profiles, organize plant information, and remove plants from the catalog.
-- **Local Data Persistence:** Catalog data is stored locally on the device, allowing it to remain available after restarting the application.
-- **Client-Server Architecture:** The mobile application communicates with a FastAPI backend for plant diagnostics.
+- **Personal Plant Catalog:** Add, view, edit, and remove plant entries. Each entry can contain a plant name, an optional note, and an optional photo.
+- **Local Data Persistence:** Catalog data and diagnosis history are stored locally on the device and remain available after restarting the application.
+- **Photo Storage:** Catalog photos and diagnosis photos are stored separately in the application's private file storage.
+- **Newest Entries First:** Newly added plants appear above older catalog entries.
+- **Client-Server Architecture:** The mobile application communicates with a FastAPI backend for AI diagnostics.
 - **Input Validation and Error Handling:** Validate user input and handle backend and AI service errors.
 
 ## 🛠 Tech Stack
@@ -40,9 +46,10 @@ The refactoring addressed these issues by introducing separate API, service, dom
 
 - **Language:** Kotlin
 - **UI Framework:** Jetpack Compose
-- **Networking:** Retrofit 2, OkHttp 3
+- **Networking:** Retrofit 2, OkHttp
 - **JSON Parsing:** Gson
-- **Local Storage:** SharedPreferences for the plant catalog
+- **Local Data Storage:** SharedPreferences for catalog and diagnosis history
+- **Photo Storage:** Android application-private file storage
 
 ### Backend Service (`plantify-backend`)
 
@@ -55,6 +62,7 @@ The refactoring addressed these issues by introducing separate API, service, dom
 
 ## 📂 Project Structure
 
+```text
 plantify-app/
 ├── plantify-backend/
 │   ├── main.py
@@ -93,6 +101,7 @@ plantify-app/
             ├── PlantModels.kt
             ├── PlantDiagnosisHistoryRepository.kt
             └── PlantCatalogRepository.kt
+```
 
 *Note: The mobile file list is representative. Adjust it to match the actual files in your project.*
 
@@ -100,10 +109,23 @@ plantify-app/
 
 ### 1. Backend Setup
 
+Requirements:
+
+- Python 3.10 or later.
+- Internet connection for requests to the Google Gemini service.
+- A valid Google Gemini API key.
+
 Open a terminal and navigate to the backend directory:
 
 ```bash
 cd plantify-backend
+```
+
+Create and activate a virtual environment (recommended):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
 ```
 
 Install the required Python dependencies:
@@ -146,36 +168,58 @@ Keep the backend terminal running while using AI diagnostics in the mobile appli
 
 ### 2. Mobile App Setup
 
+Requirements:
+
+- Android Studio.
+- Android SDK required by the project.
+- A compatible Android emulator or physical Android device.
+- JDK version compatible with the project's Gradle configuration.
+
 1. Open the `plantify-mobile` project in Android Studio.
 2. Wait for Gradle synchronization to finish.
 3. Open `PlantApiService.kt` and check the configured `BASE_URL`.
 4. Set the URL to an address accessible from your Android device or emulator.
 5. Run the application on the selected device.
 
-**Important:** `localhost` refers to the device itself when used by an Android application. For a physical device, use your computer's local network IP address, for example:
+**Important:** `localhost` refers to the device itself when used by an Android application.
+
+For a physical Android device, use your computer's local network IP address, for example:
 
 ```text
 http://192.168.0.107:8000/
 ```
 
-Replace the example address with your computer's actual IP address. The phone and computer generally need to be on the same network, and the firewall must allow the connection.
+Replace the example address with your computer's actual IP address. The phone and computer generally need to be connected to the same Wi-Fi network, and the firewall must allow the connection.
 
-For an Android emulator, use the appropriate host address for your emulator configuration.
+For the standard Android Emulator, the host computer can usually be accessed through:
 
-The plant catalog is stored locally and does not require the backend to be running. AI diagnostics require the backend and a valid Gemini API key.
+```text
+http://10.0.2.2:8000/
+```
+
+Make sure the backend is running and the configured address matches the selected device.
+
+The plant catalog and diagnosis history are stored locally and do not require the backend to be running. AI diagnostics require the backend and a valid Gemini API configuration.
 
 ## 🌱 Plant Catalog
 
 The personal plant catalog allows users to organize information about their plants.
 
-- Add plants to the catalog.
+- Add plants with a required name.
 - View saved plant profiles.
-- Remove plants from the catalog.
+- Add an optional text note.
+- Attach an optional photo to a plant.
+- Replace or remove a saved plant photo.
+- Edit existing plant information.
+- Delete selected plants.
+- Display newly added plants above older entries.
 - Keep catalog data locally on the device between application restarts.
 
-The catalog uses local storage and does not require a separate backend endpoint. Its data is not automatically synchronized between devices or uploaded to a server.
+Catalog data is stored using `SharedPreferences` and Gson JSON serialization. Plant photos are stored separately in the application's private `catalog_photos` directory.
 
-Uninstalling the application or clearing its data may remove the saved catalog.
+The catalog does not require a separate backend endpoint. Its data is not automatically synchronized between devices or uploaded to a server.
+
+Uninstalling the application or clearing its data may remove the saved catalog and photos.
 
 ## 🕘 Diagnosis History
 
@@ -183,15 +227,18 @@ Plantify stores diagnosis requests and their results locally on the Android devi
 
 The diagnosis history supports:
 
-- Saving a request for later.
+- Saving a request before sending it to the backend.
 - Tracking request status: `pending`, `sending`, `ready`, or `error`.
 - Viewing previous diagnosis entries and their details.
 - Retrying failed requests without creating duplicate history entries.
 - Deleting individual entries.
 - Clearing all entries after confirmation.
 - Recovering requests interrupted during processing.
+- Retrying photo diagnosis requests while their saved image files remain available.
 
-History data is stored using `SharedPreferences` and Gson JSON serialization. Saved entries persist between application launches, but clearing application data or uninstalling the app may remove them.
+History data is stored using `SharedPreferences` and Gson JSON serialization. Diagnosis photos are stored separately in the application's private `diagnosis_photos` directory.
+
+Saved entries persist between application launches, but clearing application data or uninstalling the app may remove them.
 
 Browsing and managing saved entries does not require the backend to be running. Sending or retrying a diagnosis requires the backend and a valid Gemini API configuration.
 
@@ -215,7 +262,7 @@ Example response:
 
 This endpoint checks whether the backend is responding. It does not necessarily verify that the Gemini API is available.
 
-### 2. AI Plant Diagnostics
+### 2. Text-based AI Plant Diagnostics
 
 **Method:** `POST`
 
@@ -247,11 +294,34 @@ Example response:
 
 The response above is an example. Actual diagnostic results depend on the submitted information and the AI service.
 
+### 3. Photo-based AI Plant Diagnostics
+
+**Method:** `POST`
+
+**Endpoint:** `/api/v1/diagnose/image`
+
+The endpoint accepts a multipart request containing:
+
+- `image` — required plant image.
+- `plant_name` — optional plant name.
+
+Supported image formats:
+
+- JPEG
+- PNG
+- WEBP
+
+Maximum image size: **5 MB**.
+
+The backend validates the uploaded file and sends the image for AI analysis.
+
+The response includes the diagnostic category, severity, recommendations, and a `needs_better_image` field indicating whether the image provides sufficient visual information for the diagnosis.
+
 ### Error Handling
 
 The backend uses HTTP error responses for invalid requests and service failures. Depending on the error, the client may receive responses such as:
 
-- `400 Bad Request` — invalid input detected by application logic.
+- `400 Bad Request` — invalid input or image detected by application logic.
 - `422 Unprocessable Entity` — request validation failed.
 - `502 Bad Gateway` — an upstream AI request failed.
 - `503 Service Unavailable` — the AI service is unavailable.
@@ -260,29 +330,40 @@ Refer to the backend implementation and Swagger UI for the exact response detail
 
 ## 🧪 Testing and Verification
 
-Before considering the application ready, verify the following scenarios:
+Testing should cover both the existing functionality and the newly integrated features.
 
-- The backend starts successfully and `/health` returns a successful response.
-- A valid plant name and symptom description produce a diagnostic response when the AI service is available.
-- Invalid or incomplete input is handled appropriately.
-- Backend or AI service failures are handled without crashing the application.
-- A plant can be added to and displayed in the catalog.
-- A saved plant remains in the catalog after restarting the application.
-- A plant can be removed from the catalog.
-- The catalog remains usable when the backend is unavailable.
-- The existing AI diagnostics feature continues to work after catalog changes.
-- A diagnosis request is saved to history before being sent.
-- A request can be saved for later and submitted afterward.
-- Successful results are saved in the corresponding history entry.
-- Failed requests remain available for retry.
-- Retrying a failed request does not create a duplicate entry.
-- Interrupted requests are recovered with the `error` status.
-- History entries and their details can be viewed.
-- Individual entries can be deleted, and the entire history can be cleared after confirmation.
-- History persists after restarting the application.
-- Saved history can be browsed and managed while the backend is unavailable.
+### Functional Testing
 
-Record the actual results of the tests you run. Do not mark a test as passed unless it has been executed.
+Perform 8–10 functional checks on the final application build. The checks should cover the following areas:
+
+- Successful text-based diagnosis.
+- Successful photo-based diagnosis.
+- Empty or invalid input validation.
+- Behavior when the network or backend is unavailable.
+- Controlled handling of AI service failures.
+- Repeated submission and prevention of unintended duplicate operations.
+- Application behavior after moving to the background and returning.
+- Handling of an image that does not provide sufficient information.
+- Retrying a failed diagnosis without restarting the application.
+- APK installation and startup using the instructions in this README.
+
+Also verify that catalog and history operations remain available when the backend is unavailable.
+
+For every executed check, record its ID, preconditions, steps, expected result, actual result, status, and evidence such as a screenshot, video fragment, or log without secrets.
+
+### AI Verification
+
+Use a control set containing at least 10 examples:
+
+- 6 typical examples.
+- 2 boundary examples.
+- 2 invalid examples.
+
+Repeat at least 5 examples from the previously implemented diagnosis functionality.
+
+For each example, record the input, expected result or acceptance criterion, actual result, processing time, and conclusion. Identify the Gemini model and relevant configuration parameters used during testing.
+
+AI responses may vary between requests. The results should be evaluated against the selected acceptance criteria rather than treated as guaranteed diagnoses.
 
 ### Backend Automated Tests
 
@@ -290,8 +371,24 @@ From the `plantify-backend` directory, activate the virtual environment and run:
 
 ```powershell
 pytest -v
+```
 
-The backend tests use mock provider implementations and FastAPI dependency overrides. They verify successful responses, input validation, error handling, and request identifier generation without calling the real Gemini API.
+The backend tests use mock provider implementations and FastAPI dependency overrides. They verify the implemented endpoint behavior without requiring real Gemini API calls for mocked scenarios.
+
+Record which tests were actually executed and their results. Do not treat mock-provider tests as proof that a real Gemini request works.
+
+### Final Verification
+
+Before submitting the project:
+
+- Run the backend automated tests.
+- Build the Android application.
+- Verify the main diagnosis scenario using the real Gemini service.
+- Verify controlled error handling and recovery.
+- Test the final APK installation.
+- Record the device or emulator, Android version, and final commit corresponding to the tested build.
+
+See `docs/testing.md` and `docs/control-examples.md` for additional test scenarios and expected behavior. Record actual execution results in the Lab 7 test report.
 
 ## 🔒 Security
 
@@ -300,24 +397,58 @@ The backend tests use mock provider implementations and FastAPI dependency overr
 - Never commit real API keys, passwords, or other secrets.
 - Keep error handling appropriate for users; avoid exposing sensitive configuration or unnecessary internal details.
 - The Android application requires network access to communicate with the backend.
+- Do not embed the Gemini API key in the Android application or APK.
+- Catalog and diagnosis photos are stored in separate application-private directories.
 
 **Important:** A `.gitignore` rule does not automatically remove a secret that has already been committed. Check Git tracking status before pushing changes to a remote repository.
 
-## Lab 6 — Photo-based Plant Diagnosis (Variant A)
+## 📦 APK Build and Installation
+
+The project can be built as an Android APK for local installation and demonstration.
+
+### Build a Debug APK
+
+Open a terminal in the `plantify-mobile` directory and run:
+
+```powershell
+.\gradlew.bat assembleDebug
+```
+
+After a successful build, the APK is normally generated at:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Install the APK
+
+You can transfer the APK to a physical Android device and install it, or use ADB:
+
+```powershell
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The debug APK is intended for educational and demonstration purposes.
+
+Before the final demonstration, verify that the APK installs and starts successfully. Record the Git commit corresponding to the APK so that the submitted build can be associated with the final source code.
+
+## 🎓 Lab 6 — Photo-based Plant Diagnosis (Variant A)
 
 The original text diagnosis remains available. A second input mode lets the user select a plant photo and ask Gemini to analyze visible symptoms.
 
 ### New behavior
+
 - Select a photo from the Android system picker; no camera permission is required.
-- Optional plant name, image preview and local copy stored privately in the app.
-- JPEG, PNG and WEBP supported; maximum upload size is 5 MB.
+- Optional plant name, image preview, and local copy stored privately in the app.
+- JPEG, PNG, and WEBP supported; maximum upload size is 5 MB.
 - New backend route: `POST /api/v1/diagnose/image` (multipart).
-- The API verifies file size, MIME type, image contents and actual format.
-- The model returns the existing category/severity/three-recommendations structure and a `needs_better_image` flag when visual evidence is insufficient.
+- The API verifies file size, MIME type, image contents, and actual format.
+- The model returns the diagnostic category, severity, recommendations, and a `needs_better_image` flag when visual evidence is insufficient.
 - Photo requests are saved in local history and failed requests can be retried as long as the saved photo remains on the device.
 
 ### Backend setup
-Install dependencies (new image endpoint requirements are included):
+
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
@@ -330,13 +461,62 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 ### Verification
+
 From `plantify-backend`:
 
 ```bash
 pytest -q
 ```
 
-Automated checks cover the existing text endpoint and photo endpoint validation with a mock provider. A real Gemini image call and Android build must be verified locally with a configured API key and Android SDK. See `docs/testing.md`, `docs/api-contract.md`, and `docs/ai-component.md`.
+Automated checks cover the implemented text and photo endpoint behavior using a mock provider. A real Gemini image request and Android build must be verified locally with a configured API key and Android SDK.
+
+See `docs/testing.md`, `docs/api-contract.md`, and `docs/ai-component.md`.
 
 ### Limitations
-The photo diagnosis is an AI estimate, not a definitive plant-health diagnosis. Image quality and missing context can limit results. The backend does not expose an invented confidence score.
+
+Photo diagnosis is an AI estimate, not a definitive plant-health diagnosis. Image quality and missing context can limit results. The backend does not expose an invented confidence score.
+
+## 🎓 Lab 7 — Final Integration and Demonstration
+
+Lab 7 focuses on integrating, testing, and preparing the existing Plantify application for installation and demonstration.
+
+No additional major feature is required. The goal is to verify that the existing functionality works together in the final build.
+
+### Final application scenario
+
+1. The user opens Plantify and selects text-based or photo-based diagnosis.
+2. The user provides the required input or selects a plant photo.
+3. The Android application validates the input and saves the request in local history.
+4. The backend processes the request and calls Google Gemini.
+5. The application displays the diagnostic result or a controlled error message.
+6. The user can inspect the saved result in History and retry a failed request.
+
+The user can also manage personal plant entries in My Catalog, including names, notes, and photos. Catalog operations remain available without a backend connection.
+
+### Final submission
+
+The final project should include:
+
+- The final Android source code and backend source code.
+- A working APK for installation.
+- Updated README and project documentation.
+- An updated architecture description and API contract.
+- A functional testing report with actual results and evidence.
+- AI evaluation results for the required control examples.
+- A list of fixed defects and known limitations.
+- Screenshots or a short video demonstrating successful operation and error recovery.
+
+Record the final Git commit or tag (for example, `lab7-final`) and specify which version of the source code corresponds to the submitted APK.
+
+### Demonstration
+
+The final demonstration should take approximately 7–10 minutes and cover:
+
+1. The problem Plantify addresses and its target users.
+2. The main diagnosis scenario using the real Gemini service.
+3. A controlled failure and subsequent recovery.
+4. The application architecture and AI integration.
+5. Functional and AI testing results.
+6. Known limitations and possible future improvements.
+
+The final application should be reproducible using the instructions in this README. The backend can run locally on the development computer and communicate with an Android emulator or physical device over the local network. Permanent cloud hosting is not required.
