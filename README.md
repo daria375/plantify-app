@@ -425,7 +425,7 @@ app/build/outputs/apk/debug/app-debug.apk
 You can transfer the APK to a physical Android device and install it, or use ADB:
 
 ```powershell
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "app/build/outputs/apk/debug/app-debug.apk"
 ```
 
 The debug APK is intended for educational and demonstration purposes.
