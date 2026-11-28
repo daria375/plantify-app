@@ -1161,6 +1161,10 @@ fun PlantCatalogScreen() {
     var note by remember { mutableStateOf("") }
     var editingPlantId by remember { mutableStateOf<String?>(null) }
 
+    var selectedPlant by remember {
+        mutableStateOf<PlantCatalogItem?>(null)
+    }
+
     // Шлях до фото, яке зараз вибране у формі.
     var selectedPhotoPath by remember { mutableStateOf<String?>(null) }
 
@@ -1265,13 +1269,14 @@ fun PlantCatalogScreen() {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    if (selectedPlant == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         Text(
             text = "My Plant Catalog",
             style = MaterialTheme.typography.headlineSmall,
@@ -1516,7 +1521,11 @@ fun PlantCatalogScreen() {
 
             plants.forEach { plant ->
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            selectedPlant = plant
+                        },
                     shape = MaterialTheme.shapes.large,
                     colors = androidx.compose.material3.CardDefaults.cardColors(
                         containerColor = PlantifySurface
@@ -1635,6 +1644,7 @@ fun PlantCatalogScreen() {
                                         }
 
                                         message = "Plant deleted."
+                                        selectedPlant = null
                                     } catch (exception: Exception) {
                                         message = exception.message
                                             ?: "Could not delete this plant."
@@ -1664,6 +1674,148 @@ fun PlantCatalogScreen() {
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    } else {
+        val plant = selectedPlant!!
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+
+            plant.photoPath?.let { path ->
+                val bitmap = remember(path) {
+                    if (File(path).exists()) {
+                        BitmapFactory.decodeFile(path)
+                    } else {
+                        null
+                    }
+                }
+
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "${plant.name} photo",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .clip(MaterialTheme.shapes.large),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
+
+            Text(
+                text = "Plant Details",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = plant.name,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Text(
+                text = plant.note?.takeIf { it.isNotBlank() }
+                    ?: "No notes added for this plant yet.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            OutlinedButton(
+                onClick = {
+                    plantName = plant.name
+                    note = plant.note ?: ""
+                    editingPlantId = plant.id
+                    selectedPhotoPath = plant.photoPath
+                    originalPhotoPath = plant.photoPath
+                    selectedPlant = null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                ),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlantifySurface,
+                    contentColor = PlantifyGreenDark
+                )
+            ) {
+                Text(
+                    "Edit plant",
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+
+            OutlinedButton(
+                onClick = {
+                    try {
+                        val updatedPlants = repository.deletePlant(plant.id)
+
+                        plant.photoPath?.let { path ->
+                            File(path).delete()
+                        }
+
+                        plants.clear()
+                        plants.addAll(updatedPlants)
+
+                        message = "Plant deleted."
+                        selectedPlant = null
+                    } catch (exception: Exception) {
+                        message = exception.message
+                            ?: "Could not delete this plant."
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                ),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlantifySurface,
+                    contentColor = MaterialTheme.colorScheme.error
+                )
+            ) {
+                Text(
+                    "Delete plant",
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+
+            OutlinedButton(
+                onClick = {
+                    selectedPlant = null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    PlantifyBorder
+                ),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlantifySurface,
+                    contentColor = PlantifyGreenDark
+                )
+            ) {
+                Text(
+                    "Back to catalog",
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+        }
     }
 }
